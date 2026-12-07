@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Architecture review for larp: budget ownership</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+</script>
+<style>
+  .seam { stroke-dasharray: 4 4; }
+  .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
+  .lbl { font-size: .68rem; text-transform: uppercase; letter-spacing: .08em; }
+</style>
+</head>
+<body class="bg-stone-50 text-slate-900 font-sans">
+<main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+
+<header class="space-y-3">
+  <p class="lbl text-slate-500">larpcity/larp at <span class="font-mono">3d1a55a</span> · 2026-12-07 · wayfinder ticket KenRylo-One/larp#12</p>
+  <h1 class="font-serif text-4xl">Budget ownership: who says how much memory is left, and who gives it back</h1>
+  <p class="text-sm text-slate-600 max-w-3xl">Scope: <span class="font-mono">cardmem</span> and its callers, <span class="font-mono">hostmem::second()</span>, <span class="font-mono">d3d12ma</span>; the host memory reads and rules; the mip-trim hole count (larpcity/larp#889). Out of scope: stale <span class="font-mono">kept</span> slots (upstream PR #905). All four candidates are <b>Cache: NONE</b>.</p>
+  <div class="flex flex-wrap gap-4 text-xs text-slate-600 pt-2">
+    <span class="flex items-center gap-2"><span class="inline-block w-5 h-4 border border-slate-500 bg-white"></span>module</span>
+    <span class="flex items-center gap-2"><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke="#334155" class="seam"/></svg>seam</span>
+    <span class="flex items-center gap-2"><svg width="28" height="8"><line x1="0" y1="4" x2="28" y2="4" stroke="#dc2626" stroke-width="2"/></svg>leak</span>
+    <span class="flex items-center gap-2"><span class="inline-block w-5 h-4 deep"></span>deep module</span>
+  </div>
+</header>
+
+<section id="candidates" class="space-y-14">
+
+<!-- ============ C1 ============ -->
+<article id="c1" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-3">1 · The GPU memory budget module answers pressure questions, not figures</h2>
+    <span class="rounded-full bg-emerald-100 text-emerald-800 px-3 py-0.5 text-xs font-semibold">Strong</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-0.5 text-xs">ports &amp; adapters</span>
+    <span class="rounded-full bg-indigo-50 text-indigo-700 px-3 py-0.5 text-xs">GPU memory</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-700 grid md:grid-cols-2 gap-x-6">
+    <li>crates/larp-gpu/src/cardmem.rs</li>
+    <li>crates/larp-gpu/src/hostmem.rs:382 <span class="text-slate-400">second()</span></li>
+    <li>crates/larp-gpu/src/overlay/perf.rs:545</li>
+    <li>crates/larp-gpu/src/mips.rs:1697 <span class="text-slate-400">Store::trim</span></li>
+    <li>crates/larp-gpu/src/shadow.rs:1608</li>
+    <li>crates/larp-gpu/src/pager.rs:234</li>
+    <li>crates/larp-gpu/src/host.rs:14574 <span class="text-slate-400">video_memory</span></li>
+    <li>crates/larp-gpu/src/host.rs:14691 <span class="text-slate-400">video_memory_groups</span></li>
+  </ul>
+
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 p-3">
+      <p class="lbl text-slate-500 mb-1">Before: four readers of the system, five private pressure rules</p>
+      <pre class="mermaid">
+flowchart LR
+  DXGI[(QueryVideoMemoryInfo)]
+  CM[cardmem<br/>Figures: used, budget, target, reserve]
+  DXGI --> CM
+  DXGI -. own read, system budget .-> HM[hostmem::second<br/>over = used > budget]
+  DXGI -. own read .-> PF[overlay/perf<br/>over = used > budget]
+  CM --> MI[mips trim<br/>used + reserve - target<br/>limit = target / 24]
+  CM --> SH[shadow<br/>used + reserve >= target]
+  CM --> PG[pager<br/>budget]
+  CM --> PF
+  classDef leak stroke:#dc2626,stroke-width:2px,color:#991b1b;
+  class HM,PF,MI,SH leak
+  linkStyle 1,2 stroke:#dc2626,stroke-width:2px
+      </pre>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-3">
+      <p class="lbl text-slate-500 mb-1">After: one look, one place for every pressure rule</p>
+      <div class="relative h-[300px]">
+        <div class="absolute left-2 top-4 w-28 rounded border border-slate-400 bg-white p-2 text-center"><span class="lbl">DXGI adapter</span></div>
+        <div class="absolute left-2 top-24 w-28 rounded border border-dashed border-slate-400 bg-white p-2 text-center"><span class="lbl text-slate-500">test adapter</span><br/><span class="text-[10px] text-slate-400">scripted figures</span></div>
+        <svg class="absolute inset-0" width="100%" height="100%"><line x1="140" y1="10" x2="140" y2="290" stroke="#334155" class="seam"/></svg>
+        <div class="absolute left-[150px] right-2 top-2 bottom-2 deep rounded-lg p-3 text-slate-100">
+          <p class="lbl text-emerald-300">GPU memory budget</p>
+          <p class="text-xs text-slate-300 mt-1">one look a frame · --card-budget · target · reserve</p>
+          <div class="mt-3 space-y-1 text-[11px] text-slate-400">
+            <div class="rounded bg-slate-700/60 px-2 py-1">is there room? (heaps, copies)</div>
+            <div class="rounded bg-slate-700/60 px-2 py-1">what must the cache give back?</div>
+            <div class="rounded bg-slate-700/60 px-2 py-1">is the use tight? (idle copies)</div>
+            <div class="rounded bg-slate-700/60 px-2 py-1">over target / over budget, for the line and panel</div>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-3">callers: mips · shadow · texheap · pager · hostmem · perf</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <dl class="grid md:grid-cols-[8rem_1fr] gap-y-2 text-sm">
+    <dt class="font-semibold">Problem</dt>
+    <dd><span class="font-mono">cardmem</span> hands out raw <span class="font-mono">Figures</span>, so each caller writes its own pressure rule. Two callers bypass it and read the system again. They judge "over" against the system budget and ignore <span class="font-mono">--card-budget</span>.</dd>
+    <dt class="font-semibold">Solution</dt>
+    <dd>Make <span class="font-mono">cardmem</span> the only reader of the system's GPU memory figures. Move each caller's rule behind its interface as a question with a yes/no or a byte answer.</dd>
+    <dt class="font-semibold">Wins</dt>
+    <dd><ul class="list-disc ml-5">
+      <li>locality: thresholds in one module</li>
+      <li>leverage: one look, six callers</li>
+      <li>--card-budget holds for every reader</li>
+      <li>tests run on scripted figures</li>
+      <li>new pressure rules land in one place</li>
+    </ul></dd>
+    <dt class="font-semibold">Evidence</dt>
+    <dd>Three open upstream PRs each add a new rule on raw figures: #2135 (<span class="font-mono">used &gt;= target()</span> in <span class="font-mono">pipeline/make.rs</span>), #2346 (<span class="font-mono">cardmem::over_target</span> for <span class="font-mono">sparse.rs</span>), #1641 (snapshot cache in <span class="font-mono">cardmem</span>). None of them moves the existing rules. So this candidate is not "handled upstream".</dd>
+  </dl>
+  <div class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-900">Sequencing risk: #2346, #2135, #2073 and #1641 all edit <span class="font-mono">cardmem.rs</span>. The spec must say which of them it rebases on.</div>
+</article>
+
+<!-- ============ C2 ============ -->
+<article id="c2" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-3">2 · The streamed textures' heaps report usable room, not free bytes</h2>
+    <span class="rounded-full bg-emerald-100 text-emerald-800 px-3 py-0.5 text-xs font-semibold">Strong</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-0.5 text-xs">in-process</span>
+    <span class="rounded-full bg-indigo-50 text-indigo-700 px-3 py-0.5 text-xs">GPU memory · #889</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-700 grid md:grid-cols-2 gap-x-6">
+    <li>crates/larp-gpu/src/mips.rs:1685 <span class="text-slate-400">Store::trim</span></li>
+    <li>crates/larp-gpu/src/texheap.rs:171 <span class="text-slate-400">bytes()</span></li>
+    <li>crates/larp-gpu/d3d12ma/shim.cpp:167 <span class="text-slate-400">larp_d3d12ma_bytes</span></li>
+  </ul>
+
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 p-3">
+      <p class="lbl text-slate-500 mb-2">Before: holes count as room (#889 snapshot)</p>
+      <svg viewBox="0 0 360 280" class="w-full h-[280px]">
+        <text x="0" y="14" font-size="10" fill="#64748b">64 MiB heaps · taken = grey · holes = white</text>
+        <g font-size="9" fill="#334155">
+          <rect x="0" y="24" width="360" height="26" fill="#fff" stroke="#94a3b8"/>
+          <rect x="0" y="24" width="70" height="26" fill="#cbd5e1"/><rect x="90" y="24" width="60" height="26" fill="#cbd5e1"/><rect x="170" y="24" width="80" height="26" fill="#cbd5e1"/><rect x="270" y="24" width="70" height="26" fill="#cbd5e1"/>
+          <rect x="0" y="56" width="360" height="26" fill="#fff" stroke="#94a3b8"/>
+          <rect x="0" y="56" width="50" height="26" fill="#cbd5e1"/><rect x="70" y="56" width="90" height="26" fill="#cbd5e1"/><rect x="180" y="56" width="70" height="26" fill="#cbd5e1"/><rect x="265" y="56" width="80" height="26" fill="#cbd5e1"/>
+          <rect x="0" y="88" width="360" height="26" fill="#fff" stroke="#94a3b8"/>
+          <rect x="0" y="88" width="80" height="26" fill="#cbd5e1"/><rect x="100" y="88" width="70" height="26" fill="#cbd5e1"/><rect x="190" y="88" width="60" height="26" fill="#cbd5e1"/><rect x="275" y="88" width="70" height="26" fill="#cbd5e1"/>
+        </g>
+        <rect x="0" y="130" width="360" height="62" fill="#fef2f2" stroke="#dc2626"/>
+        <text x="10" y="148" font-size="11" fill="#991b1b" font-family="monospace">free = heaps - taken = 1.0 GB</text>
+        <text x="10" y="164" font-size="11" fill="#991b1b" font-family="monospace">asked = used + reserve - target = 0.61 GB</text>
+        <text x="10" y="182" font-size="11" fill="#991b1b">free ≥ asked → nothing dropped (6.3 GB kept)</text>
+        <rect x="0" y="206" width="360" height="54" fill="#fff" stroke="#94a3b8"/>
+        <text x="10" y="226" font-size="11" fill="#334155">next large texture fits no hole</text>
+        <text x="10" y="244" font-size="11" fill="#334155">→ new heap past the target (how = 1)</text>
+      </svg>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-3">
+      <p class="lbl text-slate-500 mb-2">After: the heaps module owns "room"</p>
+      <div class="relative h-[280px]">
+        <div class="absolute left-0 right-0 top-0 rounded border border-slate-400 bg-white p-2"><span class="lbl">mips · Store::trim</span><p class="text-[11px] text-slate-500">drops kept textures until room ≥ asked</p></div>
+        <svg class="absolute inset-0" width="100%" height="100%"><line x1="0" y1="72" x2="100%" y2="72" stroke="#334155" class="seam"/></svg>
+        <div class="absolute left-0 right-0 top-[84px] bottom-0 deep rounded-lg p-3 text-slate-100">
+          <p class="lbl text-emerald-300">streamed textures' heaps (texheap)</p>
+          <p class="text-xs text-slate-300 mt-1">room = free space a next texture can take</p>
+          <div class="mt-3 grid grid-cols-3 gap-2 text-[10px] text-slate-400">
+            <div class="rounded bg-slate-700/60 p-2">per-pool stats from D3D12MA</div>
+            <div class="rounded bg-slate-700/60 p-2">4 KiB pool holes not counted</div>
+            <div class="rounded bg-slate-700/60 p-2">fragments below a size not counted</div>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-3">pool layout (#2073 five pools, #2346 block size) stays behind this seam</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <dl class="grid md:grid-cols-[8rem_1fr] gap-y-2 text-sm">
+    <dt class="font-semibold">Problem</dt>
+    <dd><span class="font-mono">Store::trim</span> computes free space as <span class="font-mono">heaps - taken</span>. Holes that no next texture fits count as room, so trim stops while the use climbs.</dd>
+    <dt class="font-semibold">Solution</dt>
+    <dd>The heaps module answers "how much room do the next textures have", from per-pool statistics. <span class="font-mono">Store::trim</span> uses that answer and stops reading heap bytes.</dd>
+    <dt class="font-semibold">Wins</dt>
+    <dd><ul class="list-disc ml-5">
+      <li>locality: pool layout knowledge in texheap</li>
+      <li>#889 fix has one test surface</li>
+      <li>test room on scripted pool stats</li>
+      <li>pool PRs cannot silently break trim</li>
+    </ul></dd>
+    <dt class="font-semibold">With #2131</dt>
+    <dd>Upstream PR #2131 (draft) changes only the <span class="font-mono">going</span> term (cached <span class="font-mono">going_bytes</span>). This candidate changes only the source of the <span class="font-mono">free</span> term. The two edits touch adjacent lines and do not conflict in meaning. Rebase on whichever merges first.</dd>
+  </dl>
+  <div class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-900">Open question for grilling: is "room" the right test, or must trim measure whether a heap can empty (the use only falls when a whole heap goes back)?</div>
+</article>
+
+<!-- ============ C3 ============ -->
+<article id="c3" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-3">3 · One host memory budget module: one reading of the PC, one set of rules</h2>
+    <span class="rounded-full bg-amber-100 text-amber-800 px-3 py-0.5 text-xs font-semibold">Worth exploring</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-0.5 text-xs">ports &amp; adapters</span>
+    <span class="rounded-full bg-indigo-50 text-indigo-700 px-3 py-0.5 text-xs">host memory</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-700 grid md:grid-cols-2 gap-x-6">
+    <li>crates/larp-gpu/src/pipeline/make.rs:1600,1628 <span class="text-slate-400">total_ram_gib, memory_cap</span></li>
+    <li>crates/larp-hle/src/modules/dstorage.rs:436,464 <span class="text-slate-400">copies of both</span></li>
+    <li>crates/larp-gpu/src/pipeline/make.rs:330,426 <span class="text-slate-400">commit headroom 64/8/4 GiB</span></li>
+    <li>crates/larp-gpu/src/host.rs:698,759 <span class="text-slate-400">available RAM, 768 MB floor</span></li>
+    <li>crates/larp-gpu/src/host.rs:711 <span class="text-slate-400">ram_idle_ms tiers</span></li>
+    <li>crates/larp-gpu/src/copystat.rs:473 <span class="text-slate-400">system_memory (log)</span></li>
+  </ul>
+
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 p-3">
+      <p class="lbl text-slate-500 mb-2">Before: 5 OS reads, 6 rules, 2 env bypasses</p>
+      <div class="space-y-1 text-[11px]">
+        <div class="h-9 border-l-4 border-red-400 bg-red-50 px-2 flex items-center justify-between"><span>pipeline workers · installed RAM → memory_cap</span><span class="text-red-700">LARP_PRELOAD_THREADS skips cap</span></div>
+        <div class="h-9 border-l-4 border-red-400 bg-red-50 px-2 flex items-center justify-between"><span>dstorage workers · installed RAM → memory_cap <b>(copy)</b></span><span class="text-red-700">LARP_DSTORAGE_WORKERS skips cap</span></div>
+        <div class="h-9 border-l-4 border-slate-300 bg-slate-50 px-2 flex items-center"><span>pipeline retention · commit headroom 4 GiB (pauses)</span></div>
+        <div class="h-9 border-l-4 border-slate-300 bg-slate-50 px-2 flex items-center"><span>pipeline running · commit headroom 8 GiB (warns only)</span></div>
+        <div class="h-9 border-l-4 border-slate-300 bg-slate-50 px-2 flex items-center"><span>shadow copies · available RAM ≥ 768 MB floor</span></div>
+        <div class="h-9 border-l-4 border-slate-300 bg-slate-50 px-2 flex items-center"><span>shadow idle · available RAM → 10 / 5 / 2 s</span></div>
+        <div class="h-9 border-l-4 border-slate-300 bg-slate-50 px-2 flex items-center"><span>copystat log · available RAM, commit left</span></div>
+      </div>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-3">
+      <p class="lbl text-slate-500 mb-2">After: one thick band</p>
+      <div class="deep rounded-lg p-4 text-slate-100 h-[200px] flex flex-col justify-between">
+        <div>
+          <p class="lbl text-emerald-300">host memory budget</p>
+          <p class="text-xs text-slate-300 mt-1">installed RAM · available RAM · commit headroom, read in one place</p>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-[10px] text-slate-400">
+          <div class="rounded bg-slate-700/60 p-2">how many workers may run? (both pools, one tier table)</div>
+          <div class="rounded bg-slate-700/60 p-2">may an optional copy be made?</div>
+          <div class="rounded bg-slate-700/60 p-2">how long may idle copies stay?</div>
+          <div class="rounded bg-slate-700/60 p-2">is commit low? (retain / warn)</div>
+        </div>
+      </div>
+      <p class="text-[11px] text-slate-500 mt-3">Seam: Windows adapter and a test adapter with scripted RAM and commit. The Linux/Wine answer goes behind the same seam.</p>
+    </div>
+  </div>
+
+  <dl class="grid md:grid-cols-[8rem_1fr] gap-y-2 text-sm">
+    <dt class="font-semibold">Problem</dt>
+    <dd>Host memory rules live next to each consumer. <span class="font-mono">memory_cap</span> exists twice, and only a doc comment keeps the copies "matching". Each rule reads the OS by its own call.</dd>
+    <dt class="font-semibold">Solution</dt>
+    <dd>Put the reads and the rules in one host memory budget module in <span class="font-mono">larp-gpu</span>. <span class="font-mono">larp-hle</span> already depends on <span class="font-mono">larp-gpu</span>, so <span class="font-mono">dstorage.rs</span> calls it.</dd>
+    <dt class="font-semibold">Wins</dt>
+    <dd><ul class="list-disc ml-5">
+      <li>delete one memory_cap copy</li>
+      <li>locality: tier table in one place</li>
+      <li>tests run on scripted RAM</li>
+      <li>env bypass becomes a stated rule</li>
+    </ul></dd>
+    <dt class="font-semibold">Split</dt>
+    <dd>The <span class="font-mono">memory_cap</span> copy is a plain local fix: its own spec ticket, whatever happens to the module. The full module is worth exploring only if candidate 4 needs a host memory admission check.</dd>
+  </dl>
+</article>
+
+<!-- ============ C4 ============ -->
+<article id="c4" class="rounded-xl border border-slate-200 bg-white p-6 space-y-5 shadow-sm">
+  <div class="flex flex-wrap items-center gap-2">
+    <h2 class="font-serif text-2xl mr-3">4 · Pipeline workers ask the host memory budget before each compile</h2>
+    <span class="rounded-full bg-slate-200 text-slate-700 px-3 py-0.5 text-xs font-semibold">Speculative</span>
+    <span class="rounded-full bg-slate-100 text-slate-700 px-3 py-0.5 text-xs">in-process</span>
+    <span class="rounded-full bg-indigo-50 text-indigo-700 px-3 py-0.5 text-xs">host memory · #541</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-700 grid md:grid-cols-2 gap-x-6">
+    <li>crates/larp-gpu/src/pipeline/make.rs:1576 <span class="text-slate-400">worker_count</span></li>
+    <li>crates/larp-gpu/src/pipeline/make.rs:1295 <span class="text-slate-400">commit sample loop</span></li>
+    <li>crates/larp-gpu/src/pipeline/make.rs:1548 <span class="text-slate-400">next()</span></li>
+  </ul>
+
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="rounded-lg border border-slate-200 p-3">
+      <p class="lbl text-slate-500 mb-1">Before: count fixed at start, nothing bounds memory in flight</p>
+      <pre class="mermaid">
+sequenceDiagram
+  participant S as start
+  participant W as worker ×N
+  participant Q as queue
+  participant C as commit sample (30 s)
+  S->>W: N from installed RAM (or env, no cap)
+  loop each pipeline
+    W->>Q: next()
+    W->>W: driver compile (400–600 MB)
+  end
+  C-->>C: headroom &lt; 8 GiB → warn only
+      </pre>
+    </div>
+    <div class="rounded-lg border border-slate-200 p-3">
+      <p class="lbl text-slate-500 mb-1">After: N is a ceiling, admission per compile</p>
+      <pre class="mermaid">
+sequenceDiagram
+  participant W as worker ×N
+  participant B as host memory budget
+  participant Q as queue
+  loop each pipeline
+    W->>B: may another compile start?
+    alt room
+      W->>Q: next()
+      W->>W: driver compile
+    else commit low
+      W->>W: park until room
+    end
+  end
+      </pre>
+    </div>
+  </div>
+
+  <dl class="grid md:grid-cols-[8rem_1fr] gap-y-2 text-sm">
+    <dt class="font-semibold">Problem</dt>
+    <dd>The worker count comes from installed RAM once, at start. When commit headroom falls, the running path only warns, and compiles continue.</dd>
+    <dt class="font-semibold">Solution</dt>
+    <dd>Each worker asks the host memory budget module (candidate 3) before it takes the next pipeline. It parks while commit headroom is low.</dd>
+    <dt class="font-semibold">Wins</dt>
+    <dd><ul class="list-disc ml-5">
+      <li>memory in flight gets a bound</li>
+      <li>env count stays a ceiling only</li>
+      <li>admission rule tested on scripted commit</li>
+    </ul></dd>
+  </dl>
+  <div class="rounded-md bg-amber-50 border border-amber-200 px-3 py-2 text-sm text-amber-900">Two gates before a spec: (1) the maintainer asked for a repro of #541 on a current build, and the cause of the 70 GiB peak is not proven; (2) open upstream PR #2016 adds a bounded translation cache and a commit-limit retry. If #2016 covers the peak, this lead is out of scope under the map's rule.</div>
+</article>
+
+</section>
+
+<section id="top-recommendation" class="rounded-2xl deep text-slate-100 p-8 space-y-3">
+  <p class="lbl text-emerald-300">Top recommendation</p>
+  <h2 class="font-serif text-3xl"><a href="#c1" class="underline decoration-emerald-400">1 · The GPU memory budget module answers pressure questions</a></h2>
+  <p class="text-slate-300 max-w-3xl">It is the ticket's question: today no module owns "who must give memory back", and three open upstream PRs each add one more private rule on raw figures. Candidate 2 is the first concrete question that this module, together with texheap, must answer, so ship 2 as its own small spec and shape 1 around it.</p>
+</section>
+
+</main>
+</body>
+</html>
