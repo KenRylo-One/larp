@@ -1,0 +1,270 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"/>
+<title>Architecture review for larpcity/larp</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";mermaid.initialize({startOnLoad:true,theme:"neutral",securityLevel:"loose"});</script>
+<style>.seam{stroke-dasharray:4 4}.leak{stroke:#dc2626}.deep{background:linear-gradient(135deg,#0f172a,#1e293b)}code{font-size:.85em;background:#e7e5e4;padding:0 .25em;border-radius:3px}</style>
+</head><body class="bg-stone-50 text-slate-900 font-sans"><main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+<header class="space-y-3">
+ <h1 class="font-serif text-4xl">Architecture review: larpcity/larp</h1>
+ <div class="text-sm text-slate-600">2026-12-07 · baseline <code>3d1a55a</code> (branch wayfinder/architecture) · upstream/main is 40 commits ahead, and each card says if upstream changed it · line numbers are at the baseline</div>
+ <div class="flex flex-wrap gap-4 text-xs text-slate-600">
+  <span><span class="inline-block w-4 h-3 border border-slate-500 align-middle"></span> module</span>
+  <span><svg width="24" height="8" class="inline"><line x1="0" y1="4" x2="24" y2="4" stroke="#334155" class="seam"/></svg> seam</span>
+  <span><svg width="24" height="8" class="inline"><line x1="0" y1="4" x2="24" y2="4" class="leak" stroke-width="2"/></svg> leakage</span>
+  <span><span class="inline-block w-4 h-3 deep align-middle"></span> deep module</span>
+  <span>Memory-area tags follow GLOSSARY.md and the wayfinder order: GPU memory → host memory → title memory.</span>
+ </div>
+ <nav class="flex flex-wrap gap-2 text-sm"><a class="underline text-indigo-700" href="#env">01 One reader for every LARP_* variable</a> · <a class="underline text-indigo-700" href="#controls">02 One owner for controls.ini</a> · <a class="underline text-indigo-700" href="#heap">03 The descriptor heap owns its per-heap state</a> · <a class="underline text-indigo-700" href="#display">04 A display-mode policy module</a> · <a class="underline text-indigo-700" href="#pipeline">05 A “pipeline for this draw” module</a> · <a class="underline text-indigo-700" href="#release">06 One deferred-release module</a> · <a class="underline text-indigo-700" href="#fg">07 A frame-generation seam with two adapters</a> · <a class="underline text-indigo-700" href="#ini">08 One .ini reader/writer and a start-option registry</a></nav>
+</header>
+<section id="candidates" class="space-y-10">
+<article id="env" class="rounded-2xl border border-stone-200 bg-stone-100/60 p-6 space-y-4">
+  <div class="flex flex-wrap items-baseline gap-3">
+    <span class="font-mono text-sm text-slate-400">01</span>
+    <h2 class="font-serif text-2xl">One reader for every LARP_* variable</h2>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 bg-emerald-100 text-emerald-800 ring-emerald-300">Strong</span>
+    <span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">in-process</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">Cache: NONE</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">memory area: none</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">crosses larp-core, larp-gpu, larp-hle</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-700 space-y-0.5"><li>crates/larp-core/src/switch.rs (2 callers at baseline)</li><li>crates/larp-gpu/src/perf_flags.rs:19 flag_on</li><li>crates/larp-gpu/src/pipeline/make.rs:341, :588, :1734, :1847, :1890</li><li>crates/larp-gpu/src/host.rs:859, :3008, :3068, :14301, :15455</li><li>crates/larp-gpu/src/dlss.rs:67, :958, :1039 · slfg.rs:80, :187, :270</li><li>crates/larp-gpu/src/pipeline/blobs.rs:174 · shader_replace.rs:248</li><li>crates/larp-hle/src/settings.rs:218-315 env() beside :194 parse()</li></ul>
+  <div class="grid md:grid-cols-2 gap-4"><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">Before</div><div class="rounded-lg border border-slate-200 bg-white p-4 h-full flex items-end gap-3 justify-center" style="min-height:260px">
+  <div class="flex flex-col items-center gap-1">
+    <div class="w-14 bg-rose-300" style="height:60px" title="interface"></div>
+    <div class="w-14 bg-slate-300" style="height:30px" title="implementation"></div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 text-center w-16">flag_on</div>
+  </div>
+  <div class="flex flex-col items-center gap-1">
+    <div class="w-14 bg-rose-300" style="height:55px" title="interface"></div>
+    <div class="w-14 bg-slate-300" style="height:25px" title="implementation"></div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 text-center w-16">parse_keep</div>
+  </div>
+  <div class="flex flex-col items-center gap-1">
+    <div class="w-14 bg-rose-300" style="height:50px" title="interface"></div>
+    <div class="w-14 bg-slate-300" style="height:15px" title="implementation"></div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 text-center w-16">quad_wait</div>
+  </div>
+  <div class="flex flex-col items-center gap-1">
+    <div class="w-14 bg-rose-300" style="height:50px" title="interface"></div>
+    <div class="w-14 bg-slate-300" style="height:10px" title="implementation"></div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 text-center w-16">dred_on</div>
+  </div>
+  <div class="flex flex-col items-center gap-1">
+    <div class="w-14 bg-rose-300" style="height:60px" title="interface"></div>
+    <div class="w-14 bg-slate-300" style="height:20px" title="implementation"></div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 text-center w-16">no_tear ×2</div>
+  </div>
+  <div class="flex flex-col items-center gap-1">
+    <div class="w-14 bg-rose-300" style="height:70px" title="interface"></div>
+    <div class="w-14 bg-slate-300" style="height:40px" title="implementation"></div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 text-center w-16">env()</div>
+  </div>
+  <div class="flex flex-col items-center gap-1">
+    <div class="w-14 bg-rose-300" style="height:60px" title="interface"></div>
+    <div class="w-14 bg-slate-300" style="height:25px" title="implementation"></div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 text-center w-16">+ ~25 more</div>
+  </div></div><div class="text-xs text-slate-500 mt-1">Top bar: interface a caller must learn. Bottom bar: implementation.</div></div><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">After</div><div class="rounded-lg border border-slate-200 bg-white p-4 h-full flex items-end gap-3 justify-center" style="min-height:260px">
+  <div class="flex flex-col items-center gap-1">
+    <div class="w-14 bg-indigo-300" style="height:35px" title="interface"></div>
+    <div class="w-14 deep" style="height:200px" title="implementation"></div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 text-center w-16">switch (deep)</div>
+  </div></div><div class="text-xs text-slate-500 mt-1">Top bar: interface a caller must learn. Bottom bar: implementation.</div></div></div>
+  <p><span class="font-semibold">Problem.</span> About 30 readers each decide trim, case, off words, and defaults for themselves. Each fix repairs one reader, and the same bug stays in the others.</p>
+  <p><span class="font-semibold">Solution.</span> Grow <code>larp_core::switch</code> into the one module that reads a declared variable: on-by-default and off-by-default switches, words, numbers with limits, and hash lists. A call site gives only name, kind, and default.</p>
+  <div><span class="font-semibold">Wins</span><ul class="list-disc ml-6"><li>Locality: trim and case rules in one module</li><li>Leverage: one table test, all variables</li><li>Deletes about 30 shallow parsers</li><li>Settings file and environment share one grammar</li></ul></div>
+  <p class="text-sm text-slate-600"><span class="font-semibold">Evidence.</span> Trim and word fixes: f99f1c0, 7f1a213, 6091bab, 5e788217, 39f2d1ae, 3017b92f, d9259d44, edb3dfeb, 95ee30f5, aa4cb082, 4078af66, 1e2ebf44, 244b8de5, bb3ce1de. Same drift for hash lists: eb85fe3. Still untrimmed at baseline: make.rs:588 <code>LARP_QUAD_VARIANT_WAIT == "1"</code> (also on upstream/main).</p>
+  <div class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm">Upstream already moves this way. <b>174ff250 (#2017)</b> added <code>switch::word</code> on upstream/main, after this branch’s baseline. Open PR <b>#1851</b> adds a second reader (<code>perf_flags::env_opt_in</code>), and open PR <b>#1274</b> trims numbers one site at a time. AGENTS.md §3: build on that work, do not open a competing PR.</div><div class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm">The <code>LARP_D3D12_DRED=0</code> defect (baseline host.rs:2984) is already fixed on upstream/main through <code>switch::on</code>.</div>
+</article>
+<article id="controls" class="rounded-2xl border border-stone-200 bg-stone-100/60 p-6 space-y-4">
+  <div class="flex flex-wrap items-baseline gap-3">
+    <span class="font-mono text-sm text-slate-400">02</span>
+    <h2 class="font-serif text-2xl">One owner for controls.ini</h2>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 bg-emerald-100 text-emerald-800 ring-emerald-300">Strong</span>
+    <span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">local-substitutable (temp folder)</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">Cache: NONE</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">memory area: none</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-700 space-y-0.5"><li>crates/larp-hle/src/settings/extra.rs:163-245 (controls_path, controls_value, set_controls_value)</li><li>crates/larp-hle/src/modules/gameinput/mouse.rs:758, :980-1169, :1211, :1256-1305</li><li>crates/larp-hle/src/settings/menu.rs:63 SENS_STEPS · extra.rs:47 STARTS</li></ul>
+  <div class="grid md:grid-cols-2 gap-4"><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">Before</div><div class="rounded-lg border border-slate-200 bg-white p-3 h-full"><pre class="mermaid">flowchart LR
+  NL[New-look menu] --> EX[extra.rs<br/>own path, own reader]
+  CL[Classic menu] --> MO[mouse.rs<br/>own path, live copy]
+  KEY["[ / ] keys"] --> MO
+  EX -->|writes| F[(controls.ini)]
+  MO -->|writes stale copy| F
+  EX -.no BOM / UTF-16.-> F
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class EX,MO leak</pre></div></div><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">After</div><div class="rounded-lg border border-slate-200 bg-white p-3 h-full"><pre class="mermaid">flowchart LR
+  NL[New-look menu] --> C
+  CL[Classic menu] --> C
+  KEY["[ / ] keys"] --> C
+  IMP[Settings import] --> C
+  C[[Controls settings module<br/>path · decode · live state · allowed values · save]] --> F[(controls.ini)]
+  classDef deep fill:#0f172a,color:#fff,stroke:#0f172a,stroke-width:3px;
+  class C deep</pre></div></div></div>
+  <p><span class="font-semibold">Problem.</span> Two modules own the same four keys. They disagree on where the file is, how to decode it, which values are allowed, and who holds the live copy.</p>
+  <p><span class="font-semibold">Solution.</span> One controls settings module owns the file, its decoding, the live values, the allowed steps, and the save. Both menus, the keys, and the import call it.</p>
+  <div><span class="font-semibold">Wins</span><ul class="list-disc ml-6"><li>Locality: one path resolver, not three</li><li>Fix BOM and UTF-16 once</li><li>No lost update between menus</li><li>Tests use a temp folder only</li></ul></div>
+  <p class="text-sm text-slate-600"><span class="font-semibold">Evidence.</span> db2e75e9 fixed decoding in the writer only. The reader <code>controls_value</code> still uses <code>read_to_string</code> with no BOM strip (also on upstream/main, extra.rs:228). Related: cdf37782, ab2b8f9c.</p>
+  <div class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm">Read from the code, not seen at runtime: the lost update (new-look write, then a mouse-side save of stale text) and the <code>"0.50"</code> vs <code>"0.5"</code> mismatch.</div>
+</article>
+<article id="heap" class="rounded-2xl border border-stone-200 bg-stone-100/60 p-6 space-y-4">
+  <div class="flex flex-wrap items-baseline gap-3">
+    <span class="font-mono text-sm text-slate-400">03</span>
+    <h2 class="font-serif text-2xl">The descriptor heap owns its per-heap state</h2>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 bg-emerald-100 text-emerald-800 ring-emerald-300">Strong</span>
+    <span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">in-process</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">Cache: NONE</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">memory area: GPU memory</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-700 space-y-0.5"><li>crates/larp-gpu/src/descriptor.rs:324-335 Heap::drop</li><li>crates/larp-gpu/src/draw.rs:1724 HEAP_PICKS · list_views, heap_tables (heap_key: usize)</li><li>crates/larp-gpu/src/memory.rs:565, :716</li></ul>
+  <div class="grid md:grid-cols-2 gap-4"><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">Before</div><div class="relative rounded-lg border border-slate-200 bg-white p-4 h-full" style="min-height:260px">
+ <div class="border-2 border-slate-700 rounded p-2 w-40 text-xs uppercase tracking-wider">Descriptor heap<div class="normal-case tracking-normal text-slate-500 mt-1">Heap::drop must call forget_heap ×2</div></div>
+ <div class="absolute right-4 top-6 border border-slate-400 rounded p-2 w-40 text-xs uppercase tracking-wider">draw.rs HEAP_PICKS<div class="normal-case tracking-normal text-slate-500">global map, key = address</div></div>
+ <div class="absolute right-4 top-28 border border-slate-400 rounded p-2 w-40 text-xs uppercase tracking-wider">memory.rs heap cache<div class="normal-case tracking-normal text-slate-500">global map, key = address</div></div>
+ <div class="absolute left-4 bottom-4 border border-dashed border-rose-500 rounded p-2 w-44 text-xs text-rose-700">New heap at the same address inherits stale entries if a forget call is missed</div>
+ <svg class="absolute inset-0 w-full h-full pointer-events-none"><line x1="180" y1="40" x2="62%" y2="45" class="leak" stroke-width="2"/><line x1="180" y1="55" x2="62%" y2="140" class="leak" stroke-width="2"/></svg>
+</div></div><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">After</div><div class="rounded-lg border border-slate-200 bg-white p-4 h-full flex items-center justify-center" style="min-height:260px">
+ <div class="deep text-white rounded-lg p-4 w-64 border-4 border-slate-900">
+  <div class="text-xs uppercase tracking-wider text-indigo-200">Descriptor heap (deep)</div>
+  <div class="mt-3 space-y-2 opacity-70 text-xs">
+   <div class="border border-slate-500 rounded px-2 py-1">draw picks — owned, made lazily</div>
+   <div class="border border-slate-500 rounded px-2 py-1">memory cache — owned, made lazily</div>
+  </div>
+  <div class="mt-3 text-xs text-slate-300">Drop the heap: its state goes with it. No forget list.</div>
+ </div></div></div></div>
+  <p><span class="font-semibold">Problem.</span> Draw and memory keep per-heap caches in global maps keyed by the heap’s address. The heap must remember to clear each of them, and a missed call leaks state into the next heap at that address.</p>
+  <p><span class="font-semibold">Solution.</span> Per-heap state lives inside the heap, made when first asked for. It goes away when the heap goes away.</p>
+  <div><span class="font-semibold">Wins</span><ul class="list-disc ml-6"><li>Interface shrinks: no forget calls</li><li>Locality: heap lifetime in one module</li><li>Test: drop heap, new heap is empty</li><li>Removes a whole bug class</li></ul></div>
+  <p class="text-sm text-slate-600"><span class="font-semibold">Evidence.</span> 3b064aeb (#1836) added the forget calls. 8a346758 fixed a heap-table cache that set_heaps did not clear. The test at draw.rs:7455 uses fake keys, so no test checks that dropping a real heap clears both caches. Still the same on upstream/main (descriptor.rs:331-332).</p>
+  <div class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm">Side note, not a finding: two lock-stripe schemes exist (descriptor.rs:1208 fixed 64 stripes, and descriptor/host/stripes.rs). They may belong together.</div>
+</article>
+<article id="display" class="rounded-2xl border border-stone-200 bg-stone-100/60 p-6 space-y-4">
+  <div class="flex flex-wrap items-baseline gap-3">
+    <span class="font-mono text-sm text-slate-400">04</span>
+    <h2 class="font-serif text-2xl">A display-mode policy module</h2>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 bg-emerald-100 text-emerald-800 ring-emerald-300">Strong</span>
+    <span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">in-process (pure policy + Win32/DXGI adapter)</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">Cache: NONE</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">memory area: none</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">Wine stays behind on_wine()</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-700 space-y-0.5"><li>crates/larp-gpu/src/host.rs:13089-13100 TEARING, OVERSIZED_SWAPCHAIN</li><li>crates/larp-gpu/src/host.rs:14277-14425 Host::presenter</li><li>crates/larp-gpu/src/host.rs:15276-15497 set_borderless, alt_enter, Borderless</li></ul>
+  <div class="grid md:grid-cols-2 gap-4"><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">Before</div><div class="rounded-lg border border-slate-200 bg-white p-3 h-full"><pre class="mermaid">flowchart TB
+  P[presenter<br/>render thread] -->|sets| G1((TEARING))
+  P -->|sets| G2((OVERSIZED))
+  P -->|posts| E[LARP_DISPLAY_MODE]
+  W[set_borderless / alt_enter<br/>window thread] -->|reads| G1
+  W -->|reads| G2
+  W --> S[Borderless::stays_short<br/>only tested part]
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class G1,G2 leak</pre></div></div><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">After</div><div class="rounded-lg border border-slate-200 bg-white p-3 h-full"><pre class="mermaid">flowchart LR
+  F[monitor facts · swap-chain size · platform · config] --> D[[Display-mode policy<br/>rect · topmost · tearing]]
+  D --> A[host.rs applies via Win32/DXGI]
+  classDef deep fill:#0f172a,color:#fff,stroke:#0f172a,stroke-width:3px;
+  class D deep</pre></div></div></div>
+  <p><span class="font-semibold">Problem.</span> One decision (window rectangle, topmost, tearing) is made in three places on two threads, with two global flags between them. The bugs were in the inputs, not in the one small tested function.</p>
+  <p><span class="font-semibold">Solution.</span> A policy module takes the monitor facts, swap-chain size, platform, and config, and returns the whole answer. host.rs only applies it.</p>
+  <div><span class="font-semibold">Wins</span><ul class="list-disc ml-6"><li>Test real cases without a window</li><li>Locality: one display decision</li><li>Removes two global flags</li><li>Wine case is one input</li></ul></div>
+  <p class="text-sm text-slate-600"><span class="font-semibold">Evidence.</span> 1eba13b9, 30b76a3f, 79b21d96, 515b52ac, 890da1d4, c33539a5, 95df3387, f5f58b90. Most change only host.rs. host.rs is the most-changed file (47 of the last 300 commits that touch crates/).</p>
+  <div class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm">AGENTS.md Rule 2: the Wine branch must stay gated behind <code>on_wine()</code>. Windows NVIDIA behavior must not change.</div>
+</article>
+<article id="pipeline" class="rounded-2xl border border-stone-200 bg-stone-100/60 p-6 space-y-4">
+  <div class="flex flex-wrap items-baseline gap-3">
+    <span class="font-mono text-sm text-slate-400">05</span>
+    <h2 class="font-serif text-2xl">A “pipeline for this draw” module</h2>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 bg-emerald-100 text-emerald-800 ring-emerald-300">Strong</span>
+    <span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">ports & adapters (maker, commit sampler)</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">Cache: NONE</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">memory area: GPU memory (residency)</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">#376 blob scoping untouched</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-700 space-y-0.5"><li>crates/larp-gpu/src/pipeline/make.rs:124-206 Pending::make · :400-404 · :492-543 ready · :558 budgeted_wait · :585 · :631</li><li>crates/larp-gpu/src/pipeline.rs:576-674 host_pipeline, quad_pipeline, is_skipped, note_drop</li><li>crates/larp-gpu/src/draw.rs:2377-2405 and about 20 host_pipeline call sites</li></ul>
+  <div class="grid md:grid-cols-2 gap-4"><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">Before</div><div class="rounded-lg border border-slate-200 bg-white p-3 h-full space-y-1.5"><div class="border-l-4 border-rose-500 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">draw: is_skipped</div><div class="text-xs text-slate-500">caller must check first</div></div><div class="border-l-4 border-slate-400 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">host_pipeline</div><div class="text-xs text-slate-500">reads like a getter; records, lists, starts, waits</div></div><div class="border-l-4 border-slate-400 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">ready</div><div class="text-xs text-slate-500">5 OnceLock settings; lasting decided twice</div></div><div class="border-l-4 border-slate-400 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">budgeted_wait / keeps_quad_variant</div><div class="text-xs text-slate-500">tested pure parts</div></div><div class="border-l-4 border-slate-400 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">quad_pipeline</div><div class="text-xs text-slate-500">base fallback</div></div><div class="border-l-4 border-rose-500 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">note_drop</div><div class="text-xs text-slate-500">cfg-gated at every site</div></div><div class="border-l-4 border-slate-400 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">Pending::make</div><div class="text-xs text-slate-500">keep-or-release; wakes DONE at 3 exits</div></div></div></div><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">After</div><div class="rounded-lg border border-slate-200 bg-white p-3 h-full space-y-1.5"><div class="border-l-4 border-indigo-700 bg-slate-900 text-white pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">Pipeline for this draw (deep)</div><div class="text-xs text-slate-500">one question → a pipeline to draw with, or a reason</div></div><div class="border-l-4 border-slate-400 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">inside: wait policy + residency policy</div><div class="text-xs text-slate-500">built once from config</div></div><div class="border-l-4 border-slate-400 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">adapter: maker</div><div class="text-xs text-slate-500">driver compile; blobs::unless_on_disk used as is</div></div><div class="border-l-4 border-slate-400 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">adapter: commit sampler</div><div class="text-xs text-slate-500">headroom check; fake in tests</div></div></div></div></div>
+  <p><span class="font-semibold">Problem.</span> A draw must know a call order: skip check, ask, fallback, drop note. The tests cover the extracted pure parts, but the bugs were in how ready and make combine them.</p>
+  <p><span class="font-semibold">Solution.</span> One module answers “which pipeline do I draw with now?”. The wait and residency policies hide inside it. The driver compile and the headroom check become adapters.</p>
+  <div><span class="font-semibold">Wins</span><ul class="list-disc ml-6"><li>Sequence tests with a fake maker</li><li>Call order stops leaking to draws</li><li>Locality: one residency decision</li><li>Two adapters justify the seam</li></ul></div>
+  <p class="text-sm text-slate-600"><span class="font-semibold">Evidence.</span> d241fd19 (#1640, three review rounds on how parts combine), 8a945e6b (#1277), c048b3a5 (#335), 0ef11a7f, edb3dfeb (#1438).</p>
+  <div class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm">Hard invariant: PR #376 per-adapter / per-driver / per-PIX blob scoping stays as it is, behind the maker adapter. <code>legacy_windows_blobs_are_ignored_and_incomplete_identity_reuses_only_memory</code> must pass. This card does not touch blob keys or shader_cache.rs, so it is Cache: NONE.</div><div class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm">Needs perf before/after numbers (AGENTS.md §3): frame-time p99 and GPU memory delta.</div>
+</article>
+<article id="release" class="rounded-2xl border border-stone-200 bg-stone-100/60 p-6 space-y-4">
+  <div class="flex flex-wrap items-baseline gap-3">
+    <span class="font-mono text-sm text-slate-400">06</span>
+    <h2 class="font-serif text-2xl">One deferred-release module</h2>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 bg-amber-100 text-amber-800 ring-amber-300">Worth exploring</span>
+    <span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">in-process</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">Cache: NONE</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">memory area: GPU memory</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-700 space-y-0.5"><li>crates/larp-gpu/src/host.rs:1122-1270 retire, retire_release, bury, reap_now, REAPER_BYTES</li><li>crates/larp-gpu/src/descriptor/stage.rs:275, :463, :515 · pieces.rs:749, :872 · shadow.rs:1636</li><li>crates/larp-gpu/src/queue.rs:475-520 RECHECK · descriptor/host.rs:1396 release, :4153 give_back</li></ul>
+  <div class="grid md:grid-cols-2 gap-4"><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">Before</div><div class="rounded-lg border border-slate-200 bg-white p-3 h-full"><pre class="mermaid">flowchart LR
+  C1[stage.rs] --> R1[retire]
+  C2[pieces.rs] --> R2[retire_release]
+  C3[shadow.rs] --> R3[reap_now]
+  R1 --> B[bury]
+  R3 -. copied budget .-> B
+  Q[queue.rs RECHECK] -. reads flag .-> PF[(opt_release_held)]
+  B -. reads flag .-> PF
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class R3,Q leak</pre></div></div><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">After</div><div class="rounded-lg border border-slate-200 bg-white p-3 h-full"><pre class="mermaid">flowchart LR
+  C1[stage.rs] --> D
+  C2[pieces.rs] --> D
+  C3[shadow.rs] --> D
+  SC[submission counter] --> D[[Deferred release<br/>budget · reaper thread · flag]]
+  classDef deep fill:#0f172a,color:#fff,stroke:#0f172a,stroke-width:3px;
+  class D deep</pre></div></div></div>
+  <p><span class="font-semibold">Problem.</span> A caller chooses one of three release paths, based on a fact about its object that nothing checks. The byte budget is copied, and nothing tests retire, bury, or the reaper.</p>
+  <p><span class="font-semibold">Solution.</span> One module takes released objects and the submission counter. A caller says only whether the drop has side effects.</p>
+  <div><span class="font-semibold">Wins</span><ul class="list-disc ml-6"><li>Test release order without a GPU</li><li>Budget kept in one place</li><li>Interface: one call, one flag</li><li>Feeds the GPU memory map</li></ul></div>
+  <p class="text-sm text-slate-600"><span class="font-semibold">Evidence.</span> 45002a13 (perf change), then ecc6949b and 8a346758 fixed it. b3d429e1 was an order bug in release, around the tested give_back.</p>
+  
+</article>
+<article id="fg" class="rounded-2xl border border-stone-200 bg-stone-100/60 p-6 space-y-4">
+  <div class="flex flex-wrap items-baseline gap-3">
+    <span class="font-mono text-sm text-slate-400">07</span>
+    <h2 class="font-serif text-2xl">A frame-generation seam with two adapters</h2>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 bg-amber-100 text-amber-800 ring-amber-300">Worth exploring</span>
+    <span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">ports & adapters</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">Cache: NONE</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">memory area: none</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-700 space-y-0.5"><li>crates/larp-gpu/src/dlssfg.rs:132 Generator, :209, :272, :881</li><li>crates/larp-gpu/src/slfg.rs:739, :755, :830-867</li><li>crates/larp-gpu/src/host.rs:14091-14112, :14143-14263</li><li>39 dlssfg::/slfg:: call sites in 10 files</li></ul>
+  <div class="grid md:grid-cols-2 gap-4"><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">Before</div><div class="rounded-lg border border-slate-200 bg-white p-3 h-full"><pre class="mermaid">flowchart LR
+  H[host.rs ×17] --> D[dlssfg]
+  H --> S[slfg]
+  R[reflex ×5] --> D
+  O[overlay ×5] --> D
+  D <-. reach in .-> S
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class D,S leak</pre></div></div><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">After</div><div class="rounded-lg border border-slate-200 bg-white p-3 h-full"><pre class="mermaid">flowchart LR
+  H[present path] --> FG[[Frame generation<br/>resize · inputs · present · status]]
+  FG --> A1[NGX / FSR / MVFG adapter]
+  FG --> A2[Streamline adapter]
+  classDef deep fill:#0f172a,color:#fff,stroke:#0f172a,stroke-width:3px;
+  class FG deep</pre></div></div></div>
+  <p><span class="font-semibold">Problem.</span> host.rs calls both backends in pairs by hand, and each backend reaches into the other. The MFG unlocker cap is applied in two places.</p>
+  <p><span class="font-semibold">Solution.</span> One frame-generation module with a few calls. The NGX path and Streamline sit behind it as two adapters.</p>
+  <div><span class="font-semibold">Wins</span><ul class="list-disc ml-6"><li>Two real adapters: a real seam</li><li>Fake backend checks call order</li><li>MFG cap applied once</li><li>host.rs loses 17 call sites</li></ul></div>
+  <p class="text-sm text-slate-600"><span class="font-semibold">Evidence.</span> 7b14e1d9, 0890fd30, 61ad5b89 changed both backends together. Pacer fixes in dlssfg only: ba5dd55c, 01a17c45, 888c82e3, ffa799bf. Seam first added in e79b2405.</p>
+  
+</article>
+<article id="ini" class="rounded-2xl border border-stone-200 bg-stone-100/60 p-6 space-y-4">
+  <div class="flex flex-wrap items-baseline gap-3">
+    <span class="font-mono text-sm text-slate-400">08</span>
+    <h2 class="font-serif text-2xl">One .ini reader/writer and a start-option registry</h2>
+  </div>
+  <div class="flex flex-wrap gap-2">
+    <span class="rounded-full px-2 py-0.5 text-xs font-semibold ring-1 bg-amber-100 text-amber-800 ring-amber-300">Worth exploring</span>
+    <span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">local-substitutable (temp folder)</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">Cache: NONE</span><span class="rounded-full bg-white px-2 py-0.5 text-xs ring-1 ring-slate-300">memory area: none</span>
+  </div>
+  <ul class="font-mono text-sm text-slate-700 space-y-0.5"><li>BOM strip copied: settings/file.rs:51, share.rs:156, mouse.rs:692, :930, :1664, script.rs:159</li><li>crates/larp-hle/src/settings.rs:403 menu_values · settings/menu.rs:152 set_value</li><li>crates/larp-hle/src/settings/extra.rs:39 STARTS · apps/larp/src/run.rs:704 · share.rs:355</li></ul>
+  <div class="grid md:grid-cols-2 gap-4"><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">Before</div><div class="rounded-lg border border-slate-200 bg-white p-3 h-full space-y-1.5"><div class="border-l-4 border-slate-400 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">STARTS (extra.rs)</div><div class="text-xs text-slate-500">list 1 of start options</div></div><div class="border-l-4 border-rose-500 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">run.rs:704</div><div class="text-xs text-slate-500">list 2, hard-coded length 14</div></div><div class="border-l-4 border-slate-400 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">each consumer</div><div class="text-xs text-slate-500">list 3: own parse of LARP_*</div></div><div class="border-l-4 border-slate-400 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">extra::set / share.rs:355</div><div class="text-xs text-slate-500">“applies live?” by key-name checks</div></div><div class="border-l-4 border-rose-500 pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">6 copies of BOM strip</div><div class="text-xs text-slate-500">menu_style.ini has none</div></div></div></div><div><div class="mb-2 text-xs uppercase tracking-wider text-slate-500">After</div><div class="rounded-lg border border-slate-200 bg-white p-3 h-full space-y-1.5"><div class="border-l-4 border-indigo-700 bg-slate-900 text-white pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">LARP .ini module (deep)</div><div class="text-xs text-slate-500">BOM, UTF-16, “unreadable: do not write”</div></div><div class="border-l-4 border-indigo-700 bg-slate-900 text-white pl-3 py-1.5"><div class="text-xs uppercase tracking-wider">Start-option registry (deep)</div><div class="text-xs text-slate-500">values · env name · live or next start</div></div></div></div></div>
+  <p><span class="font-semibold">Problem.</span> Each .ini file has its own decoding, and start options are listed three times with nothing that ties the lists together.</p>
+  <p><span class="font-semibold">Solution.</span> One module reads and writes every LARP .ini file. One registry owns each start option’s values, its variable, and when it applies.</p>
+  <div><span class="font-semibold">Wins</span><ul class="list-disc ml-6"><li>Encoding fixed once for all files</li><li>Round-trip test over all options</li><li>Removes the hard-coded length</li><li>Pairs with card 02</li></ul></div>
+  <p class="text-sm text-slate-600"><span class="font-semibold">Evidence.</span> 49bc8b18, cdf37782, db2e75e9, 30b76a3f.</p>
+  <div class="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm">Read from the code, not seen at runtime: if menu_style.ini cannot be read, <code>set_value</code> (menu.rs:152) starts from an empty map and saves it, which can wipe the other keys. This is the same bug class that db2e75e9 fixed for controls.ini.</div>
+</article></section>
+<section id="top-recommendation" class="rounded-2xl border-4 border-slate-900 bg-white p-8 space-y-3">
+ <div class="text-xs uppercase tracking-wider text-slate-500">Top recommendation</div>
+ <h2 class="font-serif text-3xl"><a class="underline" href="#heap">03 · The descriptor heap owns its per-heap state</a></h2>
+ <p>It is the first GPU memory card in the wayfinder order. It is a small change, and one test (drop a heap, make a new one, check that it is empty) closes the gap where 3b064aeb was.</p>
+ <p class="text-sm text-slate-600">Card 01 (one variable reader) has the most repeated fixes. But upstream already works on it (#2017 merged, #1851 and #1274 open), so contribute to that work and do not start a competing PR. Card 05 is the larger GPU memory change that comes after 03.</p>
+</section>
+</main></body></html>
