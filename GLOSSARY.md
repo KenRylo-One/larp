@@ -23,3 +23,11 @@ _Avoid_: cached mip, spare texture
 **Room**:
 The free space in the streamed textures' heaps that the next streamed texture can take with no new heap. Free bytes in holes that no next texture fits are not room.
 _Avoid_: free space, free bytes, headroom
+
+**Budget**:
+The GPU memory that LARP lets the title's work use: the lower of the system's budget for the process and the budget the launch names.
+_Avoid_: VRAM budget, limit
+
+**Target**:
+The GPU memory use that LARP aims to stay at or under: the budget less a margin. "Over" always means over the budget or over the target, never a mix of the two.
+_Avoid_: soft limit, headroom
