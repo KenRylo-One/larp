@@ -59,3 +59,17 @@ Keep work focused, verified, and lightweight. All AI agents (Claude Code, Codex,
 ## 5. Release Candidates & Revert-First Policy
 - **Soak before tagging stable:** Test release candidates on Windows NVIDIA, Windows AMD, and Linux/Proton (pre-release channels) before cutting a stable tag.
 - **Revert first on regressions:** When a merged PR causes a confirmed visual, crash, or performance regression, **revert it first** cleanly instead of stacking speculative band-aid fixes on top of a broken commit.
+
+## 6. Agent skills
+
+### Issue tracker
+
+Issues live in GitHub `larpcity/larp`. Always pass `-R larpcity/larp` to `gh`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five triage roles map to existing `larpcity/larp` labels (`triage`, `issue:reporter-action`, `issue:investigate`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `GLOSSARY.md` and `docs/adr/` at the repo root. See `docs/agents/domain.md`.
