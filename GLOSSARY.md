@@ -8,6 +8,10 @@ LARP runs an Xbox title on a PC: it loads the title, emulates its system calls, 
 RAM that the `larp.exe` process itself owns, apart from the title: caches, translation output, pipeline work, and bookkeeping.
 _Avoid_: RAM, process memory, system memory
 
+**Installed memory**:
+The total RAM of the PC. LARP sets limits from it. It is not host memory, which is only the part that `larp.exe` owns.
+_Avoid_: installed RAM, system memory, physical memory
+
 **Title memory**:
 Memory that the emulated title reserves and commits through the emulated system calls.
 _Avoid_: Guest memory, game memory, xmem
