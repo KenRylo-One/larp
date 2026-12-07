@@ -15,3 +15,11 @@ _Avoid_: Guest memory, game memory, xmem
 **GPU memory**:
 Memory on the graphics adapter that LARP allocates for the title's resources: heaps, buffers, and textures.
 _Avoid_: VRAM, video memory, device memory
+
+**Kept texture**:
+A streamed texture with no users that LARP keeps on the card for a later read. Trim drops kept textures first, least recently kept first.
+_Avoid_: cached mip, spare texture
+
+**Room**:
+The free space in the streamed textures' heaps that the next streamed texture can take with no new heap. Free bytes in holes that no next texture fits are not room.
+_Avoid_: free space, free bytes, headroom
