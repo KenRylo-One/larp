@@ -40,7 +40,7 @@ Read it as in **Read an issue** above.
 
 Used by `/wayfinder`. The **map** is a single issue with **child** issues as tickets.
 
-Wayfinder maps live on the fork `KenRylo-One/larp`, not on `larpcity/larp`. The upstream account has only READ permission, and `AGENTS.md` forbids speculative threads upstream. Push `research/<name>` branches to the `fork` remote only. Keep `GLOSSARY.md` and `docs/adr/` on the fork planning branch `wayfinder/architecture`, never in upstream PRs.
+Wayfinder maps live on the fork `KenRylo-One/larp`, not on `larpcity/larp`. The upstream account has only READ permission, and `AGENTS.md` forbids speculative threads upstream. Keep `research/<name>` branches local. Do not push them. Keep `GLOSSARY.md` and `docs/adr/` on the fork planning branch `wayfinder/architecture`, never in upstream PRs.
 
 - **Map**: a single issue labelled `wayfinder:map`, holding the Notes / Decisions-so-far / Fog body. `gh issue create -R KenRylo-One/larp --label wayfinder:map`.
 - **Child ticket**: an issue linked to the map as a GitHub sub-issue (see **Make an issue a sub-issue of a parent**). Where sub-issues aren't enabled, add the child to a task list in the map body and put `Part of #<map>` at the top of the child body. Labels: `wayfinder:<type>` (`research`/`prototype`/`grilling`/`task`). Once claimed, the ticket is assigned to the driving dev.
