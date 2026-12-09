@@ -37,7 +37,7 @@ The GPU memory that LARP lets the title's work use: the lower of the system's bu
 _Avoid_: VRAM budget, limit
 
 **Stream budget**:
-The cap on the memory for the title's streamed textures and geometry. The launch names it, or LARP sets it from the size of the card. It is not the budget.
+The cap on the memory for the title's streamed textures and geometry. The launch names it, or LARP sets it from the VRAM. It is not the budget.
 
 **Target**:
 The GPU memory use that LARP aims to stay at or under: the budget less a margin. "Over" always means over the budget or over the target, never a mix of the two.
