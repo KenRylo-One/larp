@@ -5,7 +5,7 @@ LARP runs an Xbox title on a PC: it loads the title, emulates its system calls, 
 ## Memory
 
 **Host memory**:
-RAM that the `larp.exe` process itself owns, apart from the title: caches, translation output, pipeline work, and bookkeeping.
+RAM that the `larp.exe` process itself owns, apart from the title: caches, translation output, pipeline work, and bookkeeping. It includes memory that drivers and runtimes allocate inside the process.
 _Avoid_: RAM, process memory, system memory
 
 **Installed memory**:
