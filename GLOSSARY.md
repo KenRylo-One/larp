@@ -18,7 +18,11 @@ _Avoid_: Guest memory, game memory, xmem
 
 **GPU memory**:
 Memory on the graphics adapter that LARP allocates for the title's resources: heaps, buffers, and textures.
-_Avoid_: VRAM, video memory, device memory
+_Avoid_: video memory, device memory
+
+**VRAM**:
+The total memory of the graphics card. LARP sets limits from it. It is not GPU memory, which is only the part that LARP allocates.
+_Avoid_: card size, adapter memory, dedicated video memory
 
 **Kept texture**:
 A streamed texture with no users that LARP keeps on the card for a later read. Trim drops kept textures first, least recently kept first.
